@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace Mystic
 {
     /// <summary>Settings panel. Press H to hide or show it (hide it before capturing the window in OBS).</summary>
-    public partial class SettingsPanel : MonoBehaviour
+    public class SettingsPanel : MonoBehaviour
     {
         public AvatarDriver driver;
         public ViewSetup view;
@@ -21,19 +21,15 @@ namespace Mystic
         public NativeWindow window;
         public TrackerLauncher launcher;
         public Live2DDriver live2D;
-        public VtsPlugin vts;
-        public SpoutAvatar spoutAvatar;
         public AppMode appMode;
 
-        // 2D (a VTube Studio model, or a shelved Live2D model) has no skeleton, hair springs, arms or lighting, so
+        // 2D (a Live2D model) has no skeleton, hair springs, arms or lighting, so
         // those controls are hidden for it.
         bool Is2D => AppMode.TwoD ||
                      (driver != null && driver.loader != null && driver.loader.CurrentKind == ModelKind.Live2D);
 
         const float PanelWidth = 360f;
         static readonly string[] Tabs = { "Model", "Tracking", "Avatar", "Look", "App" };
-        // VTube Studio has its own tracking, smoothing and look settings, so 2D only needs the link and the app.
-        static readonly string[] Tabs2D = { "VTube Studio", "App" };
 
         static readonly Color[] LightColors =
         {
@@ -69,6 +65,7 @@ namespace Mystic
         int _tab;
         Vector2 _scroll;
         List<string> _models;
+        AppMode.Mode _listedFor; // each side lists its own models
 
         void Update()
         {
@@ -99,9 +96,9 @@ namespace Mystic
             if (_openPicker)
             {
                 _openPicker = false;
-                var path = Live2DHostFactory.SdkPresent
-                    ? NativeWindow.OpenFile("Choose a VRM or Live2D model",
-                        "Models (*.vrm;*.model3.json)\0*.vrm;*.model3.json\0All files (*.*)\0*.*\0\0")
+                var path = AppMode.TwoD
+                    ? NativeWindow.OpenFile("Choose a Live2D model",
+                        "Live2D models (*.model3.json)\0*.model3.json\0All files (*.*)\0*.*\0\0")
                     : NativeWindow.OpenFile("Choose a VRM model", "VRM models (*.vrm)\0*.vrm\0All files (*.*)\0*.*\0\0");
                 if (!string.IsNullOrEmpty(path) && driver != null && driver.loader != null)
                 {
@@ -154,30 +151,17 @@ namespace Mystic
                 if (Ui.Button("Stream mode  (F2)", true)) Ui.StreamMode = true;
                 GUILayout.EndHorizontal();
                 Ui.Gap(6);
-                var tabs = AppMode.TwoD ? Tabs2D : Tabs;
-                if (_tab >= tabs.Length) _tab = 0;
-                _tab = Ui.Tabs(tabs, _tab);
+                _tab = Ui.Tabs(Tabs, _tab);
                 Ui.Gap(4);
 
                 _scroll = GUILayout.BeginScrollView(_scroll, false, false, GUIStyle.none, GUIStyle.none);
-                if (AppMode.TwoD)
+                switch (_tab)
                 {
-                    switch (_tab)
-                    {
-                        case 0: TwoDModelTab(); break;
-                        case 1: AppTab(); break;
-                    }
-                }
-                else
-                {
-                    switch (_tab)
-                    {
-                        case 0: ModelTab(); break;
-                        case 1: TrackingTab(); break;
-                        case 2: AvatarTab(); break;
-                        case 3: LookTab(); break;
-                        case 4: AppTab(); break;
-                    }
+                    case 0: ModelTab(); break;
+                    case 1: TrackingTab(); break;
+                    case 2: AvatarTab(); break;
+                    case 3: LookTab(); break;
+                    case 4: AppTab(); break;
                 }
                 GUILayout.EndScrollView();
 
@@ -202,7 +186,11 @@ namespace Mystic
             Ui.Section("Avatar");
             if (loader == null) { Ui.Hint("No loader."); return; }
 
-            if (_models == null) _models = AvatarLoader.ListModels();
+            if (_models == null || _listedFor != AppMode.Current)
+            {
+                _listedFor = AppMode.Current;
+                _models = AvatarLoader.ListModels();
+            }
             foreach (var path in _models)
             {
                 bool current = path == loader.CurrentPath;
@@ -211,12 +199,12 @@ namespace Mystic
                 Ui.Gap(4);
             }
             if (_models.Count == 0)
-                Ui.Hint(Live2DHostFactory.SdkPresent
-                    ? "No .vrm files or Live2D models found in the Models folder."
+                Ui.Hint(AppMode.TwoD
+                    ? "No Live2D models found in the Models folder."
                     : "No .vrm files found in the Models folder.");
             Ui.Gap(2);
             if (Ui.Button("Add model from file...", true)) _openPicker = true;
-            if (Live2DHostFactory.SdkPresent) Ui.Hint("For a Live2D model, pick its .model3.json; the whole folder is copied.");
+            if (AppMode.TwoD) Ui.Hint("For a Live2D model, pick its .model3.json; the whole folder is copied.");
             if (loader.Loading) Ui.Hint("Loading...");
             if (!string.IsNullOrEmpty(loader.Live2DStatus)) Ui.Hint(loader.Live2DStatus);
 
@@ -509,11 +497,6 @@ namespace Mystic
             }
 
             Ui.Section("Camera");
-            if (view.Locked)
-            {
-                Ui.Hint("Locked while VTube Studio's picture fills the frame (VTube Studio tab > Fill the frame).");
-                return;
-            }
             view.fieldOfView = Ui.Slider("Field of view", view.fieldOfView, 10f, 60f, "0");
             view.distance = Ui.Slider("Distance", view.distance, 0.4f, 6f);
             view.panX = Ui.Slider("Left / right", view.panX, -1f, 1f);
@@ -645,8 +628,7 @@ namespace Mystic
             }
             string mod = Hotkeys.GlobalEnabled && Hotkeys.GlobalModifier != Hotkeys.Modifier.None
                 ? Hotkeys.ModifierLabel(Hotkeys.GlobalModifier) + "+" : "";
-            Ui.Hint((AppMode.TwoD ? "C calibrate, P pause, H panel, F2 stream mode."
-                    : $"{(Is2D ? "1-5 expressions" : "1-5 moods")}, 0 clear, C calibrate, P pause, H panel, F2 stream mode{(Is2D ? "." : ", F3 debug.")}") +
+            Ui.Hint($"{(Is2D ? "1-5 expressions" : "1-5 moods")}, 0 clear, C calibrate, P pause, H panel, F2 stream mode{(Is2D ? "." : ", F3 debug.")}" +
                     $"{(mod.Length > 0 ? $" In other apps: {mod}key, e.g. {mod}1." : "")}");
 
             if (window != null)
@@ -672,7 +654,7 @@ namespace Mystic
             if (appMode != null && Edition.HasStartScreen)
             {
                 Ui.Section("Mode");
-                Ui.Hint(AppMode.TwoD ? "Running as 2D (VTube Studio model)." : "Running as 3D (VRM avatar).");
+                Ui.Hint(AppMode.TwoD ? "Running as 2D (Live2D model)." : "Running as 3D (VRM avatar).");
                 if (Ui.Button("Back to the start screen (switch 2D / 3D)")) appMode.BackToStart();
             }
 

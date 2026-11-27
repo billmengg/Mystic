@@ -17,7 +17,12 @@ namespace Mystic
     /// </summary>
     public class AvatarLoader : MonoBehaviour
     {
-        const string LastModelKey = "Mystic.LastModel";
+        // Each side remembers its own last model.
+        static string LastModelKey => AppMode.TwoD ? "Mystic.LastModel2D" : "Mystic.LastModel";
+
+        /// <summary>Whether the running side (3D or 2D) can show this model.</summary>
+        static bool Fits(string path) =>
+            IsLive2DPath(path) == AppMode.TwoD && (!IsLive2DPath(path) || Live2DHostFactory.SdkPresent);
 
         public string vrmPath;
         public Live2DDriver live2D;
@@ -47,8 +52,8 @@ namespace Mystic
             IsLive2DPath(path) ? Live2DConfig.StemOf(path) + "  (Live2D)" : Path.GetFileNameWithoutExtension(path);
 
         /// <summary>
-        /// Loads the remembered (or first) model. Called by AppMode when the user picks 3D on the start screen, so
-        /// nothing loads while they're choosing, and 2D never loads a 3D avatar.
+        /// Loads the remembered (or first) model of the chosen side. Called by AppMode, so nothing loads while the user
+        /// is still choosing.
         /// </summary>
         public async void LoadStartupModel()
         {
@@ -56,32 +61,35 @@ namespace Mystic
             var path = ResolveStartupPath();
             if (path == null)
             {
-                Debug.LogWarning("[Mystic] No model found. Put a .vrm or Live2D model folder in Assets/StreamingAssets/Models, " +
-                                 "set Vrm Path on the Mystic object, or pass --vrm <path>.");
+                Debug.LogWarning(AppMode.TwoD
+                    ? "[Mystic] No Live2D model found. Add one with Model > Add model from file."
+                    : "[Mystic] No model found. Put a .vrm in Assets/StreamingAssets/Models, set Vrm Path on the " +
+                      "Mystic object, or pass --vrm <path>.");
                 return;
             }
             await Load(path);
         }
 
+        /// <summary>The models the chosen side can show.</summary>
         public static List<string> ListModels()
         {
             var files = new List<string>();
             foreach (var dir in new[] { ModelsDirectory, BundledModelsDirectory }.Distinct())
             {
                 if (!Directory.Exists(dir)) continue;
-                files.AddRange(Directory.GetFiles(dir, "*.vrm").Where(f => f.EndsWith(".vrm", StringComparison.OrdinalIgnoreCase)));
-                if (!Live2DHostFactory.SdkPresent) continue; // Live2D is shelved: don't list models that can't load
                 try
                 {
                     // Live2D models are folders; the .model3.json inside is the entry point.
-                    files.AddRange(Directory.GetFiles(dir, "*.model3.json", SearchOption.AllDirectories));
+                    files.AddRange(AppMode.TwoD
+                        ? Directory.GetFiles(dir, "*.model3.json", SearchOption.AllDirectories)
+                        : Directory.GetFiles(dir, "*.vrm"));
                 }
                 catch (Exception e)
                 {
-                    Debug.LogWarning($"[Mystic] Could not scan {dir} for Live2D models: {e.Message}");
+                    Debug.LogWarning($"[Mystic] Could not scan {dir} for models: {e.Message}");
                 }
             }
-            return files.Distinct(StringComparer.OrdinalIgnoreCase)
+            return files.Where(Fits).Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(f => DisplayName(f), StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
@@ -90,17 +98,14 @@ namespace Mystic
         {
             var args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)
-                if (args[i] == "--vrm") return args[i + 1];
+                if (args[i] == "--vrm" && Fits(args[i + 1])) return args[i + 1];
 
-            // A remembered Live2D model is skipped when the SDK isn't there, so Mystic still opens with a 3D avatar.
             var last = PlayerPrefs.GetString(LastModelKey, "");
-            if (!string.IsNullOrEmpty(last) && File.Exists(last) && (!IsLive2DPath(last) || Live2DHostFactory.SdkPresent))
-                return last;
+            if (!string.IsNullOrEmpty(last) && File.Exists(last) && Fits(last)) return last;
 
-            if (!string.IsNullOrEmpty(vrmPath) && File.Exists(vrmPath)) return vrmPath;
+            if (!string.IsNullOrEmpty(vrmPath) && File.Exists(vrmPath) && Fits(vrmPath)) return vrmPath;
 
-            var all = ListModels();
-            return all.FirstOrDefault(f => !IsLive2DPath(f) || Live2DHostFactory.SdkPresent);
+            return ListModels().FirstOrDefault();
         }
 
         /// <summary>
@@ -213,7 +218,7 @@ namespace Mystic
             Debug.Log($"[Mystic] Loaded Live2D model {live2D.ModelName}");
         }
 
-        /// <summary>Removes the 3D avatar (switching to 2D, or back to the start screen). Its drivers see it gone and idle.</summary>
+        /// <summary>Removes whatever is showing (switching sides). The drivers see it gone and idle.</summary>
         public void Unload()
         {
             if (Avatar != null) Destroy(Avatar.gameObject);
@@ -221,6 +226,7 @@ namespace Mystic
             if (live2D != null) live2D.Unload();
             CurrentKind = ModelKind.Vrm;
             CurrentPath = null;
+            Live2DStatus = "";
         }
 
         async Task LoadVrm(string path)

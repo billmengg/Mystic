@@ -1,9 +1,8 @@
 # Live2D models in Mystic
 
-> **Shelved.** Released Mystic builds support VRM models only. The Live2D code below stays in the repository but is
-> compiled out without the SDK: Live2D models aren't listed, the file picker only offers `.vrm`, and
-> **Mystic > Build Windows App** refuses to build while `Assets/Live2D` is in the project. The rest of this page
-> describes how it worked, for when it comes back.
+> **Development only.** Live2D models are Mystic's 2D side, planned for later. With the SDK in the project they work
+> with Play in the Unity editor. No released build contains them: **Mystic > Build** refuses to build while
+> `Assets/Live2D` is in the project, until Live2D's publication licence is settled.
 
 Mystic can show Live2D (Cubism 3 and later, `.moc3`) models next to 3D VRM avatars. Live2D's runtime is closed and its
 licence doesn't allow republishing it, so **the Live2D Cubism SDK for Unity is not part of this repository**. You add it
@@ -16,10 +15,10 @@ to your own copy once:
 3. Wait for Unity to recompile. Mystic notices the SDK and switches Live2D support on by itself (it adds the
    `MYSTIC_LIVE2D` scripting define; `Assets/Editor/MysticLive2DSetup.cs`). The SDK lands in `app/Assets/Live2D`,
    which git ignores.
-4. Add a model: **Model > Add model from file...** and pick the model's `.model3.json`. The whole folder is copied to
-   the Models folder. Models show up in the list with "(Live2D)" after the name.
+4. Press Play, pick **2D model** on the start screen, then add a model: **Model > Add model from file...** and pick the model's `.model3.json`. The whole folder is copied to
+   the Models folder. Models show up in the 2D list with "(Live2D)" after the name.
 
-Without the SDK Mystic still runs: Live2D models are skipped and the Model tab says why.
+Without the SDK Mystic still runs as 3D only, with no start screen.
 
 ## How a Live2D model is driven
 

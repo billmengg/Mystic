@@ -75,27 +75,9 @@ namespace Mystic
             phone.driver = driver;
             panel.phone = phone;
 
-            var vts = go.AddComponent<VtsPlugin>();
-            vts.driver = driver;
-            vts.receiver = receiver;
-            vts.lipSync = lipSync;
-            driver.vts = vts;
-            panel.vts = vts;
-            var spoutAvatar = go.AddComponent<SpoutAvatar>();
-            spoutAvatar.loader = loader;
-            spoutAvatar.output = spout;
-            spoutAvatar.view = view;
-            // AddComponent already ran OnEnable before loader was set; bind explicitly.
-            spoutAvatar.enabled = false;
-            spoutAvatar.enabled = true;
-            panel.spoutAvatar = spoutAvatar;
-
             // Start screen: 3D or 2D. Nothing loads until the user picks.
             var mode = go.AddComponent<AppMode>();
             mode.loader = loader;
-            mode.driver = driver;
-            mode.vts = vts;
-            mode.spoutAvatar = spoutAvatar;
             panel.appMode = mode;
 
             var launcher = go.AddComponent<TrackerLauncher>();
@@ -118,8 +100,6 @@ namespace Mystic
             store.window = window;
             store.launcher = launcher;
             store.live2D = live2D;
-            store.vts = vts;
-            store.spoutAvatar = spoutAvatar;
             panel.store = store;
         }
     }

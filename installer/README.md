@@ -10,11 +10,11 @@
    ..\build\dist\tracker\tracker.exe --selftest   # should print "selftest ok"
    ```
 2. **Set the version** of each edition you are releasing in `editions.json`.
-3. **Build the app** in Unity: menu **Mystic > Build > Combined / 3D only / 2D only**. Output:
+3. **Build the app** in Unity: menu **Mystic > Build > Combined / 3D only**. Output:
    `build\Mystic-<edition>\Mystic.exe` with the tracker in `Tracker\`. Personal models in `StreamingAssets\Models`
    are removed from the build; users add their own with "Add model from file", which stores them in
    `Documents\Mystic\Models`.
-4. **Package it** (`3d`, `2d` or `all`):
+4. **Package it** (`3d` or `all`; `2d` once it can be built):
    ```powershell
    .\installer\release.ps1 -Edition 3d
    ```
@@ -26,9 +26,9 @@
 
 | Edition | What it has | Tag | Web installer |
 |---|---|---|---|
-| `all` (Mystic) | Start screen: 3D or 2D | `all-v<version>` | `MysticWebSetup-<version>.exe` |
+| `all` (Mystic) | 3D only for now; 3D or 2D once Cubism can ship | `all-v<version>` | `MysticWebSetup-<version>.exe` |
 | `3d` (Mystic 3D) | VRM avatars | `3d-v<version>` | `Mystic3DWebSetup-<version>.exe` |
-| `2d` (Mystic 2D) | A model in VTube Studio | `2d-v<version>` | `Mystic2DWebSetup-<version>.exe` |
+| `2d` (Mystic 2D) | Live2D Cubism models; blocked for now | `2d-v<version>` | `Mystic2DWebSetup-<version>.exe` |
 
 - Editions are versioned separately. A change in shared code (tracking, tracker, UI) affects all of them.
 - Each installs to its own folder and keeps its own settings; they share `Documents\Mystic\Models`. Don't run two at
@@ -36,4 +36,6 @@
 - Only the combined release is marked **latest** on GitHub.
 - The combined edition keeps the 0.5.0 `AppId`, so it upgrades an existing 0.5.0 install.
 - The 0.5.0 release keeps its `v0.5.0` tag: its web installer downloads from that address.
+- Nothing containing the Cubism SDK can be built yet (see `LIVE2D.md`). Move `app/Assets/Live2D` out of the
+  project to build a release.
 - There is no PNG edition: the app has no PNG mode yet.

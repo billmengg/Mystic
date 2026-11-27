@@ -23,7 +23,6 @@ public static class MysticBuild
         "UniGLTF/UniUnlit",
         "Hidden/UniGLTF/StandardMapImporter",
         "Hidden/Klak/Spout/Blit",
-        "Mystic/SpoutAvatar",
         // Live2D is shelved (LIVE2D.md). If it comes back, the Cubism SDK's runtime shaders go here again:
         // "Live2D Cubism/Mask", "Live2D Cubism/TransparentPicking" and the "Unlit/BlendMode/..." ones.
     };
@@ -54,6 +53,15 @@ public static class MysticBuild
                 "The Live2D Cubism SDK is in the project (Assets/Live2D), so this build would include Live2D's runtime.\n\n" +
                 "Live2D support is shelved and its licence isn't settled. Move Assets/Live2D out of the project, " +
                 "let Unity recompile, then build again. See LIVE2D.md.", "OK");
+            return;
+        }
+
+        // The 2D side is the Cubism SDK, so until the licence is settled there is nothing a 2D build could contain.
+        if (edition == "2d")
+        {
+            EditorUtility.DisplayDialog("Mystic build",
+                "The 2D edition needs Live2D's Cubism SDK, and builds that include it are blocked until its " +
+                "publication licence is settled. Use Play in the editor to work on 2D. See LIVE2D.md.", "OK");
             return;
         }
 

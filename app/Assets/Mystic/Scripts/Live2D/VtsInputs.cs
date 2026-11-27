@@ -8,7 +8,7 @@ namespace Mystic
     /// Turns AvatarDriver's processed tracking (filters, calibration, motion gate, lost-face handling, blink and mouth
     /// thresholds) into VTube Studio style tracking inputs: FaceAngleX, EyeOpenLeft, MouthOpen and so on. Names, sides
     /// and signs follow VTube Studio (left/right as the viewer sees a mirror image), so a model set up there works
-    /// unchanged. Used by VtsPlugin (sends them to VTube Studio) and Live2DDriver (shelved; drives a Cubism model).
+    /// unchanged. Used by Live2DDriver to move a Cubism model.
     /// </summary>
     public sealed class VtsInputs
     {

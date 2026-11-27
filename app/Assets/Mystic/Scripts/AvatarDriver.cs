@@ -11,7 +11,6 @@ namespace Mystic
         public TrackerReceiver receiver;
         public AvatarLoader loader;
         public Live2DDriver live2D;
-        public VtsPlugin vts;
         public LipSync lipSync;
 
         [Header("Head")]
@@ -398,8 +397,7 @@ namespace Mystic
             }
             // A Live2D model has no bones, but still needs the tracking processed here (filters, calibration,
             // motion gate, lost-face handling); Live2DDriver reads the results.
-            // The same goes for sending tracking to VTube Studio, which works with no avatar loaded in Mystic.
-            bool has2D = (live2D != null && live2D.Active) || (vts != null && vts.Sending);
+            bool has2D = live2D != null && live2D.Active;
             if ((_vrm == null && !has2D) || receiver == null) return;
 
             if (Hotkeys.Pressed(Key.C)) _recalibrate = true;

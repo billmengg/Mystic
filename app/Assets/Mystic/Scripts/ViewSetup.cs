@@ -53,15 +53,6 @@ namespace Mystic
 
         bool Is2D => loader != null && loader.CurrentKind == ModelKind.Live2D;
 
-        /// <summary>
-        /// Set each frame by SpoutAvatar while another app's picture fills the frame: the camera holds a fixed,
-        /// straight-on pose and ignores zoom/pan/orbit. The user's own framing is kept and comes back when unlocked.
-        /// </summary>
-        public bool Locked { get; set; }
-        public static readonly Vector3 LockedAim = new Vector3(0f, 1f, 0f);
-        public const float LockedDistance = 2f;
-        public const float LockedFieldOfView = 30f;
-
         public void SetBackground(Color c)
         {
             backgroundColor = c;
@@ -143,7 +134,7 @@ namespace Mystic
 
         void Update()
         {
-            if (!Locked) HandleMouse();
+            HandleMouse();
             ApplyLighting();
             PlaceCamera();
         }
@@ -198,13 +189,6 @@ namespace Mystic
         void PlaceCamera()
         {
             if (_cam == null) return;
-            if (Locked)
-            {
-                _cam.fieldOfView = LockedFieldOfView;
-                var straight = Quaternion.Euler(0f, 180f, 0f);
-                _cam.transform.SetPositionAndRotation(LockedAim - straight * Vector3.forward * LockedDistance, straight);
-                return;
-            }
             _cam.fieldOfView = fieldOfView;
             var aim = _aimBase + new Vector3(panX, panY, 0f);
             var rot = Quaternion.Euler(orbitPitch, 180f + orbitYaw, 0f);

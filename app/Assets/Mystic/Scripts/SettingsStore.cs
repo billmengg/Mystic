@@ -29,8 +29,6 @@ namespace Mystic
         public NativeWindow window;
         public TrackerLauncher launcher;
         public Live2DDriver live2D;
-        public VtsPlugin vts;
-        public SpoutAvatar spoutAvatar;
 
         // Which public fields of each component are user settings. Runtime state (pause, face calibration values)
         // is deliberately left out.
@@ -64,9 +62,6 @@ namespace Mystic
             ["arms"] = new[] { "trackArms", "trackHands", "follow", "blendSeconds" },
             ["debug"] = new[] { "spikeAccel" },
             ["live2d"] = new[] { "flipLeftRight", "flipNod", "flipTilt", "useModelMapping", "smoothingScale", "eyeGain" },
-            // vtsEnabled / sourceEnabled aren't saved: the start screen (AppMode) switches them on for 2D.
-            ["vts"] = new[] { "vtsPort", "flipLeftRight", "flipNod", "flipTilt", "eyeGain" },
-            ["spoutAvatar"] = new[] { "sourceName", "fitToFrame", "height", "offsetX", "offsetY", "flipHorizontal" },
         };
 
         JObject _defaults;
@@ -133,7 +128,7 @@ namespace Mystic
         {
             ["driver"] = driver, ["look"] = look, ["view"] = view, ["lipSync"] = lipSync, ["arms"] = arms, ["debug"] = debug,
             ["receiver"] = receiver, ["vmc"] = vmc, ["spout"] = spout, ["phone"] = phone, ["window"] = window, ["tracker"] = launcher,
-            ["live2d"] = live2D, ["vts"] = vts, ["spoutAvatar"] = spoutAvatar,
+            ["live2d"] = live2D,
         };
 
         JObject Capture()
