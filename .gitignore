@@ -25,6 +25,14 @@ app/Assets/Resources.meta
 app/Assets/StreamingAssets/Models/*
 !app/Assets/StreamingAssets/Models/.gitkeep
 
+# Live2D Cubism SDK for Unity: its licence doesn't allow republishing it (see LIVE2D.md). Live2D models are licensed
+# to whoever downloaded them, like avatars.
+app/Assets/Live2D/
+app/Assets/Live2D.meta
+*.moc3
+*.model3.json
+*.vtube.json
+
 # Old empty converter project (the real one is outside this repo)
 Convert60/
 
@@ -32,3 +40,6 @@ Convert60/
 build/
 build-pyinstaller.log
 debug/
+
+# Live2D Cubism SDK moved out of the project while Live2D support is shelved (LIVE2D.md)
+shelved/

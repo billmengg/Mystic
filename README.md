@@ -5,6 +5,8 @@ the VTube Studio app, Perfect Sync blendshapes, hair physics, mic lip sync, a 2D
 Spout2.
 
 **Download:** [latest release](https://github.com/billmengg/Mystic/releases/latest) (Windows 10/11, 64-bit).
+Separate 3D-only and 2D-only editions, when published, are on the
+[releases page](https://github.com/billmengg/Mystic/releases) under `3d-v...` and `2d-v...` tags.
 
 ## Layout
 

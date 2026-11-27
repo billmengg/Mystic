@@ -1,0 +1,20 @@
+{
+  "all": {
+    "name": "Mystic",
+    "file": "Mystic",
+    "version": "0.6.0",
+    "appId": "8F6C2A4B-3D1E-4B7A-9C55-6A1F2E0D4B11"
+  },
+  "3d": {
+    "name": "Mystic 3D",
+    "file": "Mystic3D",
+    "version": "0.6.0",
+    "appId": "DA91E680-25A2-4F56-BC8F-D9F7F97BA623"
+  },
+  "2d": {
+    "name": "Mystic 2D",
+    "file": "Mystic2D",
+    "version": "0.1.0",
+    "appId": "816C186D-072B-485E-9B59-1BD5FAEE0FC9"
+  }
+}

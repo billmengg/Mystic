@@ -48,6 +48,19 @@ namespace Mystic
         Light _key;
         Vector3 _aimBase = new Vector3(0f, 1.3f, 0f);
         bool _dragFromUi;
+        bool _framedFor2D;
+        Bounds _bounds2D;
+
+        bool Is2D => loader != null && loader.CurrentKind == ModelKind.Live2D;
+
+        /// <summary>
+        /// Set each frame by SpoutAvatar while another app's picture fills the frame: the camera holds a fixed,
+        /// straight-on pose and ignores zoom/pan/orbit. The user's own framing is kept and comes back when unlocked.
+        /// </summary>
+        public bool Locked { get; set; }
+        public static readonly Vector3 LockedAim = new Vector3(0f, 1f, 0f);
+        public const float LockedDistance = 2f;
+        public const float LockedFieldOfView = 30f;
 
         public void SetBackground(Color c)
         {
@@ -79,8 +92,24 @@ namespace Mystic
 
         public void ResetFraming()
         {
+            if (Is2D && _bounds2D.size.y > 0f)
+            {
+                FrameBounds(_bounds2D);
+                return;
+            }
             distance = 1.6f;
             fieldOfView = 30f;
+            panX = panY = orbitYaw = orbitPitch = 0f;
+        }
+
+        // A Live2D model is flat and full-figure: aim at its centre and back off until all of it fits.
+        void FrameBounds(Bounds b)
+        {
+            _bounds2D = b;
+            _framedFor2D = true;
+            _aimBase = b.center;
+            float half = Mathf.Max(b.size.y, b.size.x * Screen.height / Mathf.Max(1f, Screen.width)) * 0.5f * 1.1f;
+            distance = Mathf.Clamp(half / Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad), 0.4f, 6f);
             panX = panY = orbitYaw = orbitPitch = 0f;
         }
 
@@ -99,17 +128,22 @@ namespace Mystic
             {
                 loader.Loaded += Frame;
                 if (loader.Avatar != null) Frame(loader.Avatar);
+                if (loader.live2D != null) loader.live2D.Framed += FrameBounds;
             }
         }
 
         void OnDestroy()
         {
-            if (loader != null) loader.Loaded -= Frame;
+            if (loader != null)
+            {
+                loader.Loaded -= Frame;
+                if (loader.live2D != null) loader.live2D.Framed -= FrameBounds;
+            }
         }
 
         void Update()
         {
-            HandleMouse();
+            if (!Locked) HandleMouse();
             ApplyLighting();
             PlaceCamera();
         }
@@ -132,7 +166,7 @@ namespace Mystic
 
             if (_dragFromUi) return;
             var delta = mouse.delta.ReadValue();
-            if (mouse.rightButton.isPressed)
+            if (mouse.rightButton.isPressed && !Is2D) // orbiting a flat model only shows its edge
             {
                 orbitYaw += delta.x * 0.2f;
                 orbitPitch = Mathf.Clamp(orbitPitch - delta.y * 0.2f, -60f, 60f);
@@ -148,6 +182,13 @@ namespace Mystic
 
         void Frame(Vrm10Instance vrm)
         {
+            if (_framedFor2D)
+            {
+                // Coming back from a Live2D model: its distance would be wrong for a 3D avatar.
+                _framedFor2D = false;
+                distance = 1.6f;
+                panX = panY = orbitYaw = orbitPitch = 0f;
+            }
             var head = vrm.Humanoid.Head;
             if (head == null) return;
             _aimBase = new Vector3(0f, head.position.y - aimBelowHead, 0f);
@@ -157,6 +198,13 @@ namespace Mystic
         void PlaceCamera()
         {
             if (_cam == null) return;
+            if (Locked)
+            {
+                _cam.fieldOfView = LockedFieldOfView;
+                var straight = Quaternion.Euler(0f, 180f, 0f);
+                _cam.transform.SetPositionAndRotation(LockedAim - straight * Vector3.forward * LockedDistance, straight);
+                return;
+            }
             _cam.fieldOfView = fieldOfView;
             var aim = _aimBase + new Vector3(panX, panY, 0f);
             var rot = Quaternion.Euler(orbitPitch, 180f + orbitYaw, 0f);

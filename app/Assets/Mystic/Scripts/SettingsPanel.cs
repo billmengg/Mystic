@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 namespace Mystic
 {
     /// <summary>Settings panel. Press H to hide or show it (hide it before capturing the window in OBS).</summary>
-    public class SettingsPanel : MonoBehaviour
+    public partial class SettingsPanel : MonoBehaviour
     {
         public AvatarDriver driver;
         public ViewSetup view;
@@ -20,9 +20,20 @@ namespace Mystic
         public VtsPhoneSource phone;
         public NativeWindow window;
         public TrackerLauncher launcher;
+        public Live2DDriver live2D;
+        public VtsPlugin vts;
+        public SpoutAvatar spoutAvatar;
+        public AppMode appMode;
+
+        // 2D (a VTube Studio model, or a shelved Live2D model) has no skeleton, hair springs, arms or lighting, so
+        // those controls are hidden for it.
+        bool Is2D => AppMode.TwoD ||
+                     (driver != null && driver.loader != null && driver.loader.CurrentKind == ModelKind.Live2D);
 
         const float PanelWidth = 360f;
         static readonly string[] Tabs = { "Model", "Tracking", "Avatar", "Look", "App" };
+        // VTube Studio has its own tracking, smoothing and look settings, so 2D only needs the link and the app.
+        static readonly string[] Tabs2D = { "VTube Studio", "App" };
 
         static readonly Color[] LightColors =
         {
@@ -88,7 +99,10 @@ namespace Mystic
             if (_openPicker)
             {
                 _openPicker = false;
-                var path = NativeWindow.OpenFile("Choose a VRM model", "VRM models (*.vrm)\0*.vrm\0All files (*.*)\0*.*\0\0");
+                var path = Live2DHostFactory.SdkPresent
+                    ? NativeWindow.OpenFile("Choose a VRM or Live2D model",
+                        "Models (*.vrm;*.model3.json)\0*.vrm;*.model3.json\0All files (*.*)\0*.*\0\0")
+                    : NativeWindow.OpenFile("Choose a VRM model", "VRM models (*.vrm)\0*.vrm\0All files (*.*)\0*.*\0\0");
                 if (!string.IsNullOrEmpty(path) && driver != null && driver.loader != null)
                 {
                     _ = driver.loader.AddModel(path);
@@ -99,7 +113,7 @@ namespace Mystic
 
         void OnGUI()
         {
-            if (Ui.StreamMode || driver == null) return;
+            if (Ui.StreamMode || driver == null || !AppMode.Ready) return;
 
             // Lay out as if the window were 720 px tall, then scale to the real size.
             float s = Mathf.Clamp(Screen.height / 720f, 0.6f, 2.5f);
@@ -140,17 +154,30 @@ namespace Mystic
                 if (Ui.Button("Stream mode  (F2)", true)) Ui.StreamMode = true;
                 GUILayout.EndHorizontal();
                 Ui.Gap(6);
-                _tab = Ui.Tabs(Tabs, _tab);
+                var tabs = AppMode.TwoD ? Tabs2D : Tabs;
+                if (_tab >= tabs.Length) _tab = 0;
+                _tab = Ui.Tabs(tabs, _tab);
                 Ui.Gap(4);
 
                 _scroll = GUILayout.BeginScrollView(_scroll, false, false, GUIStyle.none, GUIStyle.none);
-                switch (_tab)
+                if (AppMode.TwoD)
                 {
-                    case 0: ModelTab(); break;
-                    case 1: TrackingTab(); break;
-                    case 2: AvatarTab(); break;
-                    case 3: LookTab(); break;
-                    case 4: AppTab(); break;
+                    switch (_tab)
+                    {
+                        case 0: TwoDModelTab(); break;
+                        case 1: AppTab(); break;
+                    }
+                }
+                else
+                {
+                    switch (_tab)
+                    {
+                        case 0: ModelTab(); break;
+                        case 1: TrackingTab(); break;
+                        case 2: AvatarTab(); break;
+                        case 3: LookTab(); break;
+                        case 4: AppTab(); break;
+                    }
                 }
                 GUILayout.EndScrollView();
 
@@ -179,14 +206,19 @@ namespace Mystic
             foreach (var path in _models)
             {
                 bool current = path == loader.CurrentPath;
-                if (Ui.ListRow(System.IO.Path.GetFileNameWithoutExtension(path), current) && !current && !loader.Loading)
+                if (Ui.ListRow(AvatarLoader.DisplayName(path), current) && !current && !loader.Loading)
                     _ = loader.Load(path);
                 Ui.Gap(4);
             }
-            if (_models.Count == 0) Ui.Hint("No .vrm files found in the Models folder.");
+            if (_models.Count == 0)
+                Ui.Hint(Live2DHostFactory.SdkPresent
+                    ? "No .vrm files or Live2D models found in the Models folder."
+                    : "No .vrm files found in the Models folder.");
             Ui.Gap(2);
             if (Ui.Button("Add model from file...", true)) _openPicker = true;
+            if (Live2DHostFactory.SdkPresent) Ui.Hint("For a Live2D model, pick its .model3.json; the whole folder is copied.");
             if (loader.Loading) Ui.Hint("Loading...");
+            if (!string.IsNullOrEmpty(loader.Live2DStatus)) Ui.Hint(loader.Live2DStatus);
 
             Ui.Gap(6);
             GUILayout.BeginHorizontal();
@@ -199,7 +231,7 @@ namespace Mystic
             }
             GUILayout.EndHorizontal();
 
-            if (profile != null && loader.CurrentPath != null)
+            if (profile != null && loader.CurrentPath != null && !Is2D)
             {
                 Ui.Section("Model settings file");
                 Ui.Hint(profile.Status);
@@ -220,7 +252,7 @@ namespace Mystic
             Ui.Hint("Look straight at the camera in a neutral pose.");
             Ui.Gap(4);
             if (Ui.Button("Calibrate head  (C)", true)) driver.Calibrate();
-            if (driver.receiver != null)
+            if (driver.receiver != null && !Is2D) // Live2D has its own direction setting (Avatar tab)
             {
                 driver.receiver.mirror = Ui.Toggle("Mirror movement", driver.receiver.mirror);
                 Ui.Hint(driver.receiver.mirror
@@ -293,6 +325,7 @@ namespace Mystic
 
         void AvatarTab()
         {
+            if (Is2D) { Live2DAvatarTab(); return; }
             Ui.Section("Body");
             driver.rotationGain = Ui.Slider("Head rotation", driver.rotationGain, 0f, 2f);
             driver.neckShare = Ui.Slider("Neck", driver.neckShare, 0f, 1f);
@@ -359,9 +392,82 @@ namespace Mystic
             }
         }
 
+        // Key and ambient light only affect lit 3D materials; Live2D art is drawn flat.
+        void LightingSections()
+        {
+            Ui.Section("Key light");
+            int key = Ui.Swatches(LightColors, view.keyColor);
+            if (key >= 0) view.keyColor = LightColors[key];
+            Ui.Gap(4);
+            view.keyIntensity = Ui.Slider("Brightness", view.keyIntensity, 0f, 2f);
+            view.keyYaw = Ui.Slider("Direction  (left / right)", view.keyYaw, -90f, 90f, "0");
+            view.keyPitch = Ui.Slider("Height", view.keyPitch, -30f, 80f, "0");
+
+            Ui.Section("Ambient light");
+            int amb = Ui.Swatches(AmbientColors, view.ambientColor);
+            if (amb >= 0) view.ambientColor = AmbientColors[amb];
+            Ui.Gap(4);
+            view.ambientIntensity = Ui.Slider("Brightness", view.ambientIntensity, 0f, 2f);
+        }
+
+        void Live2DAvatarTab()
+        {
+            var l = live2D;
+            if (l == null || !l.Active) { Ui.Hint("No Live2D model loaded."); return; }
+
+            Ui.Section(l.ModelName);
+            Ui.Hint($"Driven by {l.MappingSource} ({l.MappedParameters} parameters). Hair, clothes and accessories move " +
+                    "with the model's own physics.");
+            if (l.HasModelMapping)
+            {
+                bool before = l.useModelMapping;
+                l.useModelMapping = Ui.Toggle("Use the model's VTube Studio setup", l.useModelMapping);
+                if (l.useModelMapping != before) l.RefreshMapping();
+            }
+
+            Ui.Section("Movement");
+            driver.rotationGain = Ui.Slider("Head rotation", driver.rotationGain, 0f, 2f);
+            l.eyeGain = Ui.Slider("Eye movement", l.eyeGain, 0f, 2f);
+            l.smoothingScale = Ui.Slider("Smoothing  (high = smoother)", l.smoothingScale, 0f, 2f);
+
+            Ui.Section("Direction");
+            Ui.Hint("By default the model copies you like a mirror image, as in VTube Studio. If a direction is " +
+                    "backwards, flip it (then press C to recalibrate):");
+            l.flipLeftRight = Ui.Toggle("Move like a puppet, not a mirror", l.flipLeftRight);
+            l.flipNod = Ui.Toggle("Flip nod", l.flipNod);
+            l.flipTilt = Ui.Toggle("Flip head tilt", l.flipTilt);
+
+            Ui.Section("Idle & lean");
+            driver.breathing = Ui.Slider("Breathing", driver.breathing, 0f, 2f);
+            driver.sway = Ui.Slider("Sway", driver.sway, 0f, 2f);
+            driver.leanAmount = Ui.Slider("Lean with head position", driver.leanAmount, 0f, 1.5f);
+
+            Ui.Section("Motion gate");
+            Ui.Hint("Limits how fast the head can turn, so tracking glitches don't jolt the model.");
+            driver.maxHeadSpeed = Ui.Slider("Max turn speed (deg/s)", driver.maxHeadSpeed, 90f, 1080f, "0");
+            driver.maxHeadAccel = Ui.Slider("Max acceleration (deg/s²)", driver.maxHeadAccel, 300f, 8000f, "0");
+            driver.glitchSpeed = Ui.Slider("Glitch threshold (deg/s)", driver.glitchSpeed, 300f, 2000f, "0");
+
+            var slots = l.Expressions;
+            if (slots.Count > 0)
+            {
+                Ui.Section("Expressions  (keys 1-5, 0 clears)");
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var slot = slots[i];
+                    string label = slot.Key > 0 ? $"{slot.Key}   {slot.Name}" : slot.Name;
+                    if (Ui.ListRow(label, slot.On)) l.ToggleExpression(i);
+                    Ui.Gap(2);
+                }
+                if (Ui.Button("Clear all")) l.ClearExpressions();
+            }
+            if (l.UnsupportedHotkeys > 0)
+                Ui.Hint($"{l.UnsupportedHotkeys} animation hotkey(s) in this model aren't supported yet.");
+        }
+
         void LookTab()
         {
-            if (look != null)
+            if (look != null && !Is2D)
             {
                 Ui.Section("2D mode");
                 look.flatten = Ui.Slider("Flatten", look.flatten, 0f, 1f);
@@ -386,21 +492,9 @@ namespace Mystic
             Ui.Gap(4);
             Ui.Hint("Green and blue are for chroma keying in OBS.");
 
-            Ui.Section("Key light");
-            int key = Ui.Swatches(LightColors, view.keyColor);
-            if (key >= 0) view.keyColor = LightColors[key];
-            Ui.Gap(4);
-            view.keyIntensity = Ui.Slider("Brightness", view.keyIntensity, 0f, 2f);
-            view.keyYaw = Ui.Slider("Direction  (left / right)", view.keyYaw, -90f, 90f, "0");
-            view.keyPitch = Ui.Slider("Height", view.keyPitch, -30f, 80f, "0");
+            if (!Is2D) LightingSections();
 
-            Ui.Section("Ambient light");
-            int amb = Ui.Swatches(AmbientColors, view.ambientColor);
-            if (amb >= 0) view.ambientColor = AmbientColors[amb];
-            Ui.Gap(4);
-            view.ambientIntensity = Ui.Slider("Brightness", view.ambientIntensity, 0f, 2f);
-
-            if (look != null)
+            if (look != null && !Is2D)
             {
                 Ui.Section("Rim light");
                 look.rimEnabled = Ui.Toggle("Glow on the edges", look.rimEnabled);
@@ -415,6 +509,11 @@ namespace Mystic
             }
 
             Ui.Section("Camera");
+            if (view.Locked)
+            {
+                Ui.Hint("Locked while VTube Studio's picture fills the frame (VTube Studio tab > Fill the frame).");
+                return;
+            }
             view.fieldOfView = Ui.Slider("Field of view", view.fieldOfView, 10f, 60f, "0");
             view.distance = Ui.Slider("Distance", view.distance, 0.4f, 6f);
             view.panX = Ui.Slider("Left / right", view.panX, -1f, 1f);
@@ -430,7 +529,7 @@ namespace Mystic
                 Ui.Gap(4);
             }
             if (Ui.Button("Reset framing")) view.ResetFraming();
-            Ui.Hint("Mouse: wheel zoom, right-drag orbit, middle-drag pan.");
+            Ui.Hint(Is2D ? "Mouse: wheel zoom, middle-drag pan." : "Mouse: wheel zoom, right-drag orbit, middle-drag pan.");
         }
 
         static bool IsLocal(string host) =>
@@ -506,7 +605,7 @@ namespace Mystic
                 }
             }
 
-            if (vmc != null)
+            if (vmc != null && !Is2D) // VMC carries bone rotations, which a Live2D model does not have
             {
                 Ui.Section("VMC protocol");
                 vmc.receiveEnabled = Ui.Toggle("Receive (e.g. iPhone apps)", vmc.receiveEnabled);
@@ -546,7 +645,8 @@ namespace Mystic
             }
             string mod = Hotkeys.GlobalEnabled && Hotkeys.GlobalModifier != Hotkeys.Modifier.None
                 ? Hotkeys.ModifierLabel(Hotkeys.GlobalModifier) + "+" : "";
-            Ui.Hint($"1-5 moods, 0 clear, C calibrate, P pause, H panel, F2 stream mode, F3 debug." +
+            Ui.Hint((AppMode.TwoD ? "C calibrate, P pause, H panel, F2 stream mode."
+                    : $"{(Is2D ? "1-5 expressions" : "1-5 moods")}, 0 clear, C calibrate, P pause, H panel, F2 stream mode{(Is2D ? "." : ", F3 debug.")}") +
                     $"{(mod.Length > 0 ? $" In other apps: {mod}key, e.g. {mod}1." : "")}");
 
             if (window != null)
@@ -567,6 +667,13 @@ namespace Mystic
                 GUILayout.Space(4);
                 if (Ui.Chip("Square 1080", window.windowWidth == 1080 && window.windowHeight == 1080)) window.SetSize(1080, 1080);
                 GUILayout.EndHorizontal();
+            }
+
+            if (appMode != null && Edition.HasStartScreen)
+            {
+                Ui.Section("Mode");
+                Ui.Hint(AppMode.TwoD ? "Running as 2D (VTube Studio model)." : "Running as 3D (VRM avatar).");
+                if (Ui.Button("Back to the start screen (switch 2D / 3D)")) appMode.BackToStart();
             }
 
             if (store != null)

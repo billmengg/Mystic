@@ -10,6 +10,8 @@ namespace Mystic
     {
         public TrackerReceiver receiver;
         public AvatarLoader loader;
+        public Live2DDriver live2D;
+        public VtsPlugin vts;
         public LipSync lipSync;
 
         [Header("Head")]
@@ -394,7 +396,11 @@ namespace Mystic
                 try { _vrm.Runtime.SpringBone.RestoreInitialTransform(); }
                 catch (System.Exception e) { Debug.LogWarning($"[Mystic] Could not reset spring bones: {e.Message}"); }
             }
-            if (_vrm == null || receiver == null) return;
+            // A Live2D model has no bones, but still needs the tracking processed here (filters, calibration,
+            // motion gate, lost-face handling); Live2DDriver reads the results.
+            // The same goes for sending tracking to VTube Studio, which works with no avatar loaded in Mystic.
+            bool has2D = (live2D != null && live2D.Active) || (vts != null && vts.Sending);
+            if ((_vrm == null && !has2D) || receiver == null) return;
 
             if (Hotkeys.Pressed(Key.C)) _recalibrate = true;
             if (Hotkeys.Pressed(Key.P)) trackingPaused = !trackingPaused;
@@ -419,7 +425,12 @@ namespace Mystic
                 ApplySpringSettings();
 
             _lostFor = State == TrackerState.Tracking && !trackingPaused ? 0f : _lostFor + Time.deltaTime;
-            Apply(Time.deltaTime);
+            if (_vrm != null) Apply(Time.deltaTime);
+            else
+            {
+                StepHeadGate(Time.deltaTime);
+                AutoBlinkValue = TrackingLost ? AutoBlink(Time.deltaTime) : 0f;
+            }
         }
 
         // Called in the T-pose (before the arms are lowered). VRM T-poses have palms facing down, so "toward the palm"
@@ -562,16 +573,21 @@ namespace Mystic
 
         float Resting(string name) => _baseline.TryGetValue(name, out var v) ? v : 0f;
 
-        void Apply(float dt)
+        // Motion gate: follow the filtered head, but never faster than maxHeadSpeed and never speeding up faster
+        // than maxHeadAccel. Spring bones react to acceleration, so this is what keeps hair from twitching.
+        void StepHeadGate(float dt)
         {
-            // Motion gate: follow the filtered head, but never faster than maxHeadSpeed and never speeding up faster
-            // than maxHeadAccel. Spring bones react to acceleration, so this is what keeps hair from twitching.
             var headTarget = Quaternion.Slerp(_headShown, _headFiltered, 1f - Mathf.Exp(-renderFollow * dt));
             float want = AngleDeg(_headShown, headTarget);
             float speedCap = Mathf.Min(maxHeadSpeed, _headSpeed + maxHeadAccel * dt);
             float step = Mathf.Min(want, speedCap * dt);
             _headShown = want > 1e-6f ? Quaternion.SlerpUnclamped(_headShown, headTarget, step / want) : headTarget;
             _headSpeed = dt > 0f ? step / dt : 0f;
+        }
+
+        void Apply(float dt)
+        {
+            StepHeadGate(dt);
             var rel = Quaternion.SlerpUnclamped(Quaternion.identity, _headShown, rotationGain);
             var root = _vrm.transform.rotation;
             // Top-down so each bone's absolute rotation is the last write; shares grow toward the head.
@@ -585,6 +601,7 @@ namespace Mystic
             // While lost or paused the pose holds, but the eyes keep blinking on their own instead of freezing.
             bool lost = TrackingLost;
             float autoBlink = lost ? AutoBlink(dt) : 0f;
+            AutoBlinkValue = autoBlink;
 
             // Moods fade in and out; they work even before the tracker is running.
             for (int i = 1; i < _moodWeight.Length; i++)
@@ -773,6 +790,13 @@ namespace Mystic
         static float Remap(float v, float lo, float hi) => Mathf.Clamp01((v - lo) / (hi - lo));
 
         public void Calibrate() => _recalibrate = true;
+
+        // Processed tracking, for Live2DDriver (the VRM path reads the same fields directly).
+        public Quaternion HeadShown => _headShown;      // relative to the calibrated neutral, after the motion gate
+        public Vector3 HeadOffset => _posFiltered;      // metres from the calibrated position, smoothed
+        public bool HasBlendshapes => _bs.Count > 0;
+        public float AutoBlinkValue { get; private set; } // 0..1 blink on its own while the face is lost
+        public float Blend(string name) => B(name);     // smoothed, face calibration applied
 
         public enum TrackerState { NoData, NoFace, Tracking }
 

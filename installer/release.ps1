@@ -1,16 +1,30 @@
-# Packs build\Mystic into a zip and builds the web installer that downloads it.
-#   .\installer\release.ps1 -BaseUrl https://github.com/<user>/<repo>/releases/download/v0.5.0
-# Then upload build\release\Mystic-<version>.zip to that location (e.g. as a GitHub release asset) and share
-# build\installer\MysticWebSetup-<version>.exe.
+# Packs one edition's build into a zip and builds the web installer that downloads it. It publishes nothing.
+#   .\installer\release.ps1 -Edition 3d            (3d, 2d or all; add -Offline for a full offline installer too)
+# The name and version come from installer\editions.json. The zip is expected on a GitHub release tagged
+# <edition>-v<version>; -BaseUrl points it somewhere else.
 param(
-    [Parameter(Mandatory = $true)][string]$BaseUrl,
-    [string]$Version = "0.5.0"
+    [Parameter(Mandatory = $true)][ValidateSet("3d", "2d", "all")][string]$Edition,
+    [string]$BaseUrl,
+    [switch]$Offline
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$app = Join-Path $root "build\Mystic"
-if (-not (Test-Path (Join-Path $app "Mystic.exe"))) { throw "Build the app first (Unity: Mystic > Build Windows App)." }
-if (-not (Test-Path (Join-Path $app "Tracker\tracker.exe"))) { throw "build\Mystic\Tracker\tracker.exe is missing." }
+$info = (Get-Content (Join-Path $PSScriptRoot "editions.json") -Raw | ConvertFrom-Json).$Edition
+$Version = $info.version
+$file = $info.file
+$tag = "$Edition-v$Version"
+if (-not $BaseUrl) { $BaseUrl = "https://github.com/billmengg/Mystic/releases/download/$tag" }
+
+$app = Join-Path $root "build\Mystic-$Edition"
+$marker = Join-Path $app "edition.json"
+if (-not (Test-Path (Join-Path $app "Mystic.exe")) -or -not (Test-Path $marker)) {
+    throw "Build this edition first (Unity: Mystic > Build). No finished build in $app"
+}
+$built = Get-Content $marker -Raw | ConvertFrom-Json
+if ($built.edition -ne $Edition -or $built.version -ne $Version) {
+    throw "$app holds $($built.edition) $($built.version), but editions.json says $Edition $Version. Build it again."
+}
+if (-not (Test-Path (Join-Path $app "Tracker\tracker.exe"))) { throw "$app\Tracker\tracker.exe is missing." }
 
 # Unity's Burst debug symbols are for crash debugging only ("DoNotShip").
 Get-ChildItem $app -Directory -Filter "*_DoNotShip" | Remove-Item -Recurse -Force
@@ -50,7 +64,7 @@ their dependencies. The Python license also covers OpenSSL, libffi, Tcl/Tk and t
 
 $outDir = Join-Path $root "build\release"
 New-Item -ItemType Directory -Force $outDir | Out-Null
-$zip = Join-Path $outDir "Mystic-$Version.zip"
+$zip = Join-Path $outDir "$file-$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 
 # tar (bsdtar, built into Windows 10+) writes zip much faster than Compress-Archive.
@@ -59,13 +73,22 @@ try { & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip * ; if ($LASTEXITCODE -
 finally { Pop-Location }
 
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-$url = "$($BaseUrl.TrimEnd('/'))/Mystic-$Version.zip"
+$url = "$($BaseUrl.TrimEnd('/'))/$file-$Version.zip"
 "zip:    $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
 "sha256: $hash"
 "url:    $url"
 
 $iscc = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
-& $iscc "/DAppVersion=$Version" "/DPayloadUrl=$url" "/DPayloadSha256=$hash" (Join-Path $PSScriptRoot "MysticWeb.iss")
+$defines = "/DAppName=$($info.name)", "/DFileName=$file", "/DAppGuid=$($info.appId)", "/DAppVersion=$Version"
+& $iscc $defines "/DPayloadUrl=$url" "/DPayloadSha256=$hash" (Join-Path $PSScriptRoot "MysticWeb.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-"installer: $(Join-Path $root "build\installer\MysticWebSetup-$Version.exe")"
-"Upload the zip to $url before sharing the installer."
+"installer: $(Join-Path $root "build\installer\${file}WebSetup-$Version.exe")"
+if ($Offline) {
+    & $iscc $defines "/DBuildDir=$app" (Join-Path $PSScriptRoot "Mystic.iss")
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed (offline installer)" }
+    "offline:   $(Join-Path $root "build\installer\${file}Setup-$Version.exe")"
+}
+""
+"To publish: create a GitHub release with the tag $tag and upload $zip before sharing the installer."
+if ($Edition -eq "all") { "Leave 'Set as the latest release' ticked: the README's latest link is the combined edition." }
+else { "Untick 'Set as the latest release', so the latest link stays on the combined edition." }
