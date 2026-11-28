@@ -1,13 +1,27 @@
 namespace Mystic
 {
     /// <summary>
-    /// Which edition this copy of Mystic is. Mystic > Build adds MYSTIC_EDITION_3D or MYSTIC_EDITION_2D to the player;
-    /// without either (the combined build, and Play in the editor) the start screen asks, if the Cubism SDK is there.
+    /// Which edition this copy of Mystic is. Mystic > Build adds MYSTIC_EDITION_3D, _2D or _PNG to the player;
+    /// without one (the combined build, and Play in the editor) the start screen asks, if the Cubism SDK is there.
+    /// Mystic PNG is its own app (see PngBootstrap) and is never part of the combined build.
     /// Names and version numbers of the editions are in installer/editions.json.
     /// </summary>
     public static class Edition
     {
-#if MYSTIC_EDITION_3D
+        /// <summary>Editor setting behind Mystic > Play as Mystic PNG.</summary>
+        public const string PlayAsPngPref = "Mystic.PlayAsPng";
+
+#if MYSTIC_EDITION_PNG
+        public static bool IsPng => true;
+#elif UNITY_EDITOR
+        public static bool IsPng => UnityEditor.EditorPrefs.GetBool(PlayAsPngPref);
+#else
+        public static bool IsPng => false;
+#endif
+
+#if MYSTIC_EDITION_PNG
+        public static readonly bool Has3D = false, Has2D = false;
+#elif MYSTIC_EDITION_3D
         public static readonly bool Has3D = true, Has2D = false;
 #elif MYSTIC_EDITION_2D
         public static readonly bool Has3D = false, Has2D = true;

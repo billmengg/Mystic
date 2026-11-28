@@ -8,7 +8,7 @@ using UnityEngine;
 /// <summary>
 /// Mystic > Build: builds one edition's Mystic.exe into build/Mystic-&lt;edition&gt; and puts the packaged tracker next
 /// to it (build/dist/tracker, made with PyInstaller from tracker/). Each edition's name and version come from
-/// installer/editions.json. Personal models in StreamingAssets/Models are not
+/// installer/editions.json. The PNG edition needs no tracker. Personal models in StreamingAssets/Models are not
 /// shipped; users add theirs with "Add model from file", which stores them in Documents/Mystic/Models.
 /// </summary>
 public static class MysticBuild
@@ -43,6 +43,9 @@ public static class MysticBuild
     [MenuItem("Mystic/Build/2D only")]
     static void Build2D() => Build("2d", "MYSTIC_EDITION_2D");
 
+    [MenuItem("Mystic/Build/PNG only")]
+    static void BuildPng() => Build("png", "MYSTIC_EDITION_PNG");
+
     static void Build(string edition, string define)
     {
         // A build with the Cubism SDK in it contains Live2D's runtime, which can't be given to anyone until Live2D
@@ -67,7 +70,8 @@ public static class MysticBuild
 
         var repo = Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".."));
         var tracker = Path.Combine(repo, "build", "dist", "tracker");
-        if (!File.Exists(Path.Combine(tracker, "tracker.exe")))
+        bool needsTracker = edition != "png"; // Mystic PNG has no webcam tracking
+        if (needsTracker && !File.Exists(Path.Combine(tracker, "tracker.exe")))
         {
             EditorUtility.DisplayDialog("Mystic build",
                 $"The packaged tracker is missing:\n{tracker}\\tracker.exe\n\nBuild it first with PyInstaller (see installer/README).", "OK");
@@ -132,12 +136,12 @@ public static class MysticBuild
 
         var trackerOut = Path.Combine(outDir, "Tracker");
         if (Directory.Exists(trackerOut)) Directory.Delete(trackerOut, true);
-        CopyDirectory(tracker, trackerOut);
+        if (needsTracker) CopyDirectory(tracker, trackerOut);
 
         File.WriteAllText(marker, new JObject { ["edition"] = edition, ["version"] = version }.ToString());
 
         Debug.Log($"[Mystic build] Done: {name} {version} in {outDir} " +
-                  $"({report.summary.totalSize / (1024 * 1024)} MB player + tracker). " +
+                  $"({report.summary.totalSize / (1024 * 1024)} MB player{(needsTracker ? " + tracker" : "")}). " +
                   $"Next: installer/release.ps1 -Edition {edition}");
         EditorUtility.RevealInFinder(Path.Combine(outDir, "Mystic.exe"));
     }

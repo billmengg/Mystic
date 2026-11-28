@@ -28,7 +28,9 @@ UninstallDisplayIcon={app}\Mystic.exe
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+#ifndef NoNetwork
 Name: "firewall"; Description: "Allow Mystic through Windows Firewall (needed for iPhone tracking and VMC)"; GroupDescription: "Network:"
+#endif
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -39,8 +41,12 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Mystic.exe"; Tasks: desktopic
 
 [Run]
 ; Only the two UDP ports Mystic listens on from the network: 39539 (VMC) and 39572 (iPhone / VTube Studio replies).
+#ifndef NoNetwork
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#AppName}"" dir=in action=allow program=""{app}\Mystic.exe"" protocol=UDP localport=39539,39572 enable=yes profile=private,public"; Flags: runhidden; Tasks: firewall
+#endif
 Filename: "{app}\Mystic.exe"; Description: "Start Mystic"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
+#ifndef NoNetwork
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#AppName}"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
+#endif

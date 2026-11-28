@@ -29,6 +29,7 @@
 | `all` (Mystic) | 3D only for now; 3D or 2D once Cubism can ship | `all-v<version>` | `MysticWebSetup-<version>.exe` |
 | `3d` (Mystic 3D) | VRM avatars | `3d-v<version>` | `Mystic3DWebSetup-<version>.exe` |
 | `2d` (Mystic 2D) | Live2D Cubism models; blocked for now | `2d-v<version>` | `Mystic2DWebSetup-<version>.exe` |
+| `png` (Mystic PNG) | PNGtuber: pictures that react to your mic | `png-v<version>` | `MysticPNGWebSetup-<version>.exe` |
 
 - Editions are versioned separately. A change in shared code (tracking, tracker, UI) affects all of them.
 - Each installs to its own folder and keeps its own settings; they share `Documents\Mystic\Models`. Don't run two at
@@ -38,4 +39,7 @@
 - The 0.5.0 release keeps its `v0.5.0` tag: its web installer downloads from that address.
 - Nothing containing the Cubism SDK can be built yet (see `LIVE2D.md`). Move `app/Assets/Live2D` out of the
   project to build a release.
-- There is no PNG edition: the app has no PNG mode yet.
+  Also remove `MYSTIC_LIVE2D` from Player Settings > Scripting Define Symbols, and undo the changes Cubism made to
+  `app/Assets/Settings/*_Renderer.asset`: left in, the first stops compiling and the second draws nothing.
+- Mystic PNG is its own app: no webcam tracker, no network ports, and it is not part of the combined build. To try it
+  in the editor, tick **Mystic > Play as Mystic PNG**, then press Play.

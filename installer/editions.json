@@ -16,5 +16,11 @@
     "file": "Mystic2D",
     "version": "0.1.0",
     "appId": "816C186D-072B-485E-9B59-1BD5FAEE0FC9"
+  },
+  "png": {
+    "name": "Mystic PNG",
+    "file": "MysticPNG",
+    "version": "0.1.0",
+    "appId": "E7A58D48-E724-4ECB-9887-A7BBF5F58BBC"
   }
 }

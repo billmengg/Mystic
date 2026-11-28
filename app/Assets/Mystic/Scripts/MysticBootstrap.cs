@@ -19,6 +19,13 @@ namespace Mystic
             // No single frame may advance physics by more than 50 ms, so a hitch can't fling the hair.
             Time.maximumDeltaTime = 0.05f;
 
+            // The PNGtuber app is separate: none of the tracking or 3D components below exist in it.
+            if (Edition.IsPng)
+            {
+                PngBootstrap.Init();
+                return;
+            }
+
             var go = new GameObject("Mystic");
             var loader = go.AddComponent<AvatarLoader>();
             var receiver = go.AddComponent<TrackerReceiver>();

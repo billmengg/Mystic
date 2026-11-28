@@ -13,7 +13,10 @@ app/.vscode/
 app/*.csproj
 app/*.sln
 # Created by Mystic > Build Windows App
-app/Assets/Mystic/Resources/
+app/Assets/Mystic/Resources/*
+# ...except Mystic PNG's shader, which is source, not generated.
+!app/Assets/Mystic/Resources/MysticPng.shader
+!app/Assets/Mystic/Resources/MysticPng.shader.meta
 app/Assets/Mystic/Resources.meta
 app/Assets/Resources.meta
 

@@ -24,6 +24,7 @@ namespace Mystic
         // aa, ih, ou, ee, oh: the VRM vowel expressions.
         public readonly float[] Visemes = new float[5];
         public float Level { get; private set; }     // 0..1 loudness after the gate, for the meter
+        public float Db { get; private set; } = -80f; // loudness before the gate, for setting it
         public float Open { get; private set; }      // smoothed mouth openness
         public bool Active => micEnabled && _clip != null;
         public string ActiveDevice => _activeDevice;
@@ -72,6 +73,7 @@ namespace Mystic
             float sum = 0f;
             for (int i = 0; i < N; i++) sum += _samples[i] * _samples[i];
             float db = 20f * Mathf.Log10(Mathf.Sqrt(sum / N) + 1e-7f);
+            Db = db;
             Level = Mathf.Clamp01((db - gateDb) / Mathf.Max(1f, rangeDb));
 
             float dt = Time.deltaTime;
@@ -91,6 +93,7 @@ namespace Mystic
         void Decay(float dt)
         {
             Level = 0f;
+            Db = -80f;
             Open = Mathf.Lerp(Open, 0f, 1f - Mathf.Exp(-dt / Release));
             for (int i = 0; i < 5; i++) Visemes[i] = Mathf.Lerp(Visemes[i], 0f, 1f - Mathf.Exp(-dt / Release));
         }
