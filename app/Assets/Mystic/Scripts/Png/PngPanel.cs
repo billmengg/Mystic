@@ -14,8 +14,9 @@ namespace Mystic
         public SpoutOutput spout;
         public NativeWindow window;
         public string configPath;
+        public PngOnline online;
 
-        static readonly string[] TabNames = { "Avatar", "Voice", "Look", "Stream" };
+        static readonly string[] TabNames = { "Avatar", "Voice", "Look", "Stream", "Friends" };
         static readonly Color[] Backgrounds =
         {
             new Color(0.16f, 0.20f, 0.30f), Color.black, Color.white,
@@ -29,6 +30,8 @@ namespace Mystic
         string _saved;
         float _nextSave;
         bool _streamArmed;
+        string _code = "";
+        string _armed = "";      // a destructive button waiting for its second click
 
         public int Tab { get => _tab; set => _tab = Mathf.Clamp(value, 0, TabNames.Length - 1); }
 
@@ -119,7 +122,8 @@ namespace Mystic
             if (_tab == 0) AvatarTab();
             else if (_tab == 1) VoiceTab();
             else if (_tab == 2) LookTab();
-            else StreamTab();
+            else if (_tab == 3) StreamTab();
+            else FriendsTab();
             var problem = avatar.Error ?? (_status.Length > 0 ? _status : null);
             if (problem != null) Ui.Hint(problem);
             GUILayout.EndScrollView();
@@ -208,6 +212,113 @@ namespace Mystic
             int picked = Ui.Swatches(Backgrounds, current);
             if (picked >= 0)
                 config.background = new[] { Backgrounds[picked].r, Backgrounds[picked].g, Backgrounds[picked].b };
+        }
+
+        // A button that has to be pressed twice.
+        bool Sure(string id, string label)
+        {
+            if (!Ui.Button(_armed == id ? "Click again to confirm" : label)) return false;
+            bool confirmed = _armed == id;
+            _armed = confirmed ? "" : id;
+            return confirmed;
+        }
+
+        void FriendsTab()
+        {
+            if (online == null) return;
+            if (online.Server.Length == 0 || !online.SignedIn)
+            {
+                Ui.Section("Friends");
+                Ui.Hint("Put your friends' PNGtubers on your screen for calls and collabs. They see your pictures and " +
+                        "when you're talking. No audio is sent.");
+                Ui.Gap();
+                if (online.CanChangeServer) config.relayUrl = Ui.TextField("Server", config.relayUrl).Trim();
+                if (online.SigningIn)
+                {
+                    Ui.Hint("Finish signing in in your web browser.");
+                    if (Ui.Button("Cancel")) online.CancelSignIn();
+                }
+                else if (online.Server.Length == 0) Ui.Hint("Enter the friends server address to sign in.");
+                else if (Ui.Button("Sign in with Discord", true)) online.SignIn();
+                if (online.Message.Length > 0) Ui.Hint(online.Message);
+                return;
+            }
+
+            var me = online.Me;
+            if (me == null)
+            {
+                Ui.Hint(online.Message.Length > 0 ? online.Message : "Connecting...");
+                if (Ui.Button("Sign out")) online.SignOut();
+                return;
+            }
+
+            Ui.Section(me.name);
+            Ui.Hint(online.Connected ? "Connected" : "Reconnecting...");
+            bool share = Ui.Toggle("Share my PNGtuber", me.share);
+            if (share != me.share) online.SetShare(share);
+            if (me.share)
+                Ui.Hint(me.watchers.Count == 0 ? "Nobody has you on screen right now."
+                    : "On screen for: " + string.Join(", ", me.watchers));
+            else Ui.Hint("Off: friends can't see your pictures or when you talk.");
+            if (online.Message.Length > 0) Ui.Hint(online.Message);
+
+            Ui.Section("Your friend code");
+            Ui.Label(me.code.Length == 8 ? me.code.Substring(0, 4) + "-" + me.code.Substring(4) : me.code);
+            GUILayout.BeginHorizontal();
+            if (Ui.Button("Copy")) GUIUtility.systemCopyBuffer = me.code;
+            if (Sure("code", "New code")) online.NewCode();
+            GUILayout.EndHorizontal();
+
+            Ui.Section("Add a friend");
+            _code = Ui.TextField("Their code", _code);
+            if (Ui.Button("Send request") && _code.Trim().Length > 0)
+            {
+                online.Request(_code);
+                _code = "";
+                GUIUtility.keyboardControl = 0;
+            }
+
+            foreach (var person in me.incoming)
+            {
+                Ui.Section(person.name + " wants to be friends");
+                GUILayout.BeginHorizontal();
+                if (Ui.Button("Accept", true)) online.Accept(person.id);
+                if (Ui.Button("Decline")) online.Remove(person.id);
+                GUILayout.EndHorizontal();
+            }
+            foreach (var person in me.outgoing)
+            {
+                Ui.Section("Waiting for " + person.name);
+                if (Ui.Button("Cancel request")) online.Remove(person.id);
+            }
+
+            Ui.Section("Friends");
+            if (me.friends.Count == 0) Ui.Hint("Swap codes with someone to add them.");
+            foreach (var friend in me.friends)
+            {
+                var place = online.Placement(friend.id);
+                Ui.Label(friend.name);
+                Ui.Hint(!friend.online ? "Offline" : friend.sharing ? "Online" : "Online, not sharing");
+                bool show = Ui.Toggle("On my screen", place != null);
+                if (show != (place != null)) online.Show(friend.id, show);
+                if (show && place != null)
+                {
+                    place.scale = Ui.Slider("Size", place.scale, 0.1f, 3f);
+                    place.mirror = Ui.Toggle("Mirror", place.mirror);
+                }
+                if (Sure(friend.id, "Remove friend")) online.Remove(friend.id);
+                Ui.Gap(10);
+            }
+            if (config.onScreen.Count > 0)
+            {
+                if (Ui.Button("Line everyone up", true)) online.LineUp();
+                Ui.Hint("Or drag each one and scroll to resize it.");
+            }
+
+            Ui.Section("Account");
+            if (Ui.Button("Sign out")) online.SignOut();
+            Ui.Gap();
+            if (Sure("delete", "Delete my account")) online.DeleteAccount();
         }
 
         void StreamTab()

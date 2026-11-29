@@ -13,7 +13,10 @@ namespace Mystic
         {
             if (UnityEngine.Object.FindFirstObjectByType<PngAvatar>() != null) return;
 
-            var path = PngConfig.FilePath;
+            // -profile <name> keeps separate settings and sign-in, to run two copies side by side.
+            var profile = System.Text.RegularExpressions.Regex.Replace(Argument("-profile") ?? "", "[^A-Za-z0-9_-]", "");
+            var suffix = profile.Length > 0 ? "-" + profile : "";
+            var path = System.IO.Path.Combine(Application.persistentDataPath, $"png{suffix}.json");
             var config = PngConfig.Load(path);
 
             // Built inactive, so every component has its settings before it first runs.
@@ -50,7 +53,22 @@ namespace Mystic
             panel.window = window;
             panel.configPath = path;
 
+            var online = go.AddComponent<PngOnline>();
+            online.config = config;
+            online.avatar = avatar;
+            online.suffix = suffix;
+            online.serverOverride = Argument("-relay");
+            online.testUser = Argument("-devuser");
+            panel.online = online;
+
             go.SetActive(true);
+        }
+
+        static string Argument(string name)
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
     }
 }

@@ -38,6 +38,16 @@ namespace Mystic
         }
     }
 
+    /// <summary>Where a friend's PNGtuber sits on your screen.</summary>
+    [Serializable]
+    public class PngPlacement
+    {
+        public string id = "";
+        public float x, y;
+        public float scale = 0.7f;
+        public bool mirror;
+    }
+
     /// <summary>Everything Mystic PNG remembers, saved to png.json. Pictures are copied into Documents/Mystic/PNG so
     /// moving or deleting the originals doesn't break an avatar.</summary>
     [Serializable]
@@ -65,6 +75,10 @@ namespace Mystic
         public bool alwaysOnTop;
         public bool globalHotkeys = true;
         public string hotkeyModifier = "CtrlShift";
+
+        // Friends. The account's sign-in token is kept separately (PngOnline).
+        public string relayUrl = "";                 // empty = PngOnline.DefaultRelay
+        public List<PngPlacement> onScreen = new List<PngPlacement>();
 
         public static string FilePath => Path.Combine(Application.persistentDataPath, "png.json");
 
@@ -102,6 +116,8 @@ namespace Mystic
             config ??= new PngConfig();
             if (config.expressions == null) config.expressions = new List<PngExpression>();
             config.expressions.RemoveAll(e => e == null);
+            if (config.onScreen == null) config.onScreen = new List<PngPlacement>();
+            config.onScreen.RemoveAll(p => p == null || string.IsNullOrEmpty(p.id));
             if (config.expressions.Count == 0) config.expressions.Add(new PngExpression { name = "Normal" });
             if (config.background == null || config.background.Length < 3) config.background = new[] { 0.16f, 0.20f, 0.30f };
             return config;

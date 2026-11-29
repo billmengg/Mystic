@@ -10,11 +10,27 @@ namespace Mystic
     /// <summary>
     /// The PNGtuber: one flat picture drawn by the camera (so Spout sends it with transparency), swapped by whether
     /// you are talking and blinking. Number keys pick the expression; drag moves the avatar, the wheel resizes it.
+    /// There is one for you (primary: it owns the camera, keys and mouse) and one for each friend on your screen.
     /// </summary>
     public class PngAvatar : MonoBehaviour
     {
         public PngConfig config;
         public LipSync lipSync;
+
+        public bool primary = true;
+        /// <summary>A friend's position; null for your own, which uses the config's.</summary>
+        public PngPlacement place;
+        /// <summary>Where the picture files are; null = your own pictures.</summary>
+        public string folder;
+        public bool Hidden { get; set; }
+        public int order;
+
+        float X { get => place?.x ?? config.x; set { if (place != null) place.x = value; else config.x = value; } }
+        float Y { get => place?.y ?? config.y; set { if (place != null) place.y = value; else config.y = value; } }
+        float Size { get => place?.scale ?? config.scale; set { if (place != null) place.scale = value; else config.scale = value; } }
+        bool Mirrored => place?.mirror ?? config.mirror;
+
+        static readonly List<PngAvatar> All = new List<PngAvatar>();
 
         /// <summary>How loud the voice is, 0..1. The microphone unless something else is plugged in.</summary>
         public Func<float> level;
@@ -33,6 +49,8 @@ namespace Mystic
         Camera _cam;
         Transform _quad;
         Material _material;
+        MeshRenderer _renderer;
+        PngAvatar _held;
         float _talkUntil, _hopStart = -10f, _nextBlink, _blinkUntil;
         bool _dragging;
         Vector2 _dragFrom;
@@ -41,12 +59,7 @@ namespace Mystic
         {
             _cam = Camera.main;
             if (_cam == null) _cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
-            _cam.orthographic = true;
-            _cam.orthographicSize = ViewHalf;
-            _cam.transform.SetPositionAndRotation(new Vector3(0f, 0f, -10f), Quaternion.identity);
-            _cam.clearFlags = CameraClearFlags.SolidColor;
-            // Tonemapping and bloom would change the artist's colours.
-            _cam.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+            if (primary) SetUpCamera();
 
             var shader = Resources.Load<Shader>("MysticPng");
             if (shader == null)
@@ -59,9 +72,31 @@ namespace Mystic
             _material = new Material(shader);
             var go = new GameObject("PNG avatar");
             go.AddComponent<MeshFilter>().sharedMesh = Quad();
-            go.AddComponent<MeshRenderer>().sharedMaterial = _material;
+            _renderer = go.AddComponent<MeshRenderer>();
+            _renderer.sharedMaterial = _material;
             _quad = go.transform;
-            _nextBlink = Time.time + config.blinkEvery;
+            _nextBlink = Time.time + config.blinkEvery * UnityEngine.Random.Range(0.5f, 1.5f);
+            All.Add(this);
+        }
+
+        void SetUpCamera()
+        {
+            _cam.orthographic = true;
+            _cam.orthographicSize = ViewHalf;
+            _cam.transform.SetPositionAndRotation(new Vector3(0f, 0f, -10f), Quaternion.identity);
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            // Tonemapping and bloom would change the artist's colours.
+            _cam.GetUniversalAdditionalCameraData().renderPostProcessing = false;
+        }
+
+        void OnDestroy()
+        {
+            All.Remove(this);
+            Reload();
+            if (_quad != null) Destroy(_quad.gameObject);
+            if (_material != null) Destroy(_material);
+            if (_sample != null)
+                foreach (var t in _sample) Destroy(t);
         }
 
         static Mesh Quad()
@@ -109,8 +144,13 @@ namespace Mystic
                 Blinking = now < _blinkUntil;
             }
 
-            Keys();
-            Mouse_();
+            if (primary)
+            {
+                Keys();
+                Mouse_();
+            }
+            _renderer.enabled = !Hidden;
+            _renderer.sortingOrder = order;
             Draw(now);
         }
 
@@ -131,38 +171,61 @@ namespace Mystic
 
             if (mouse.leftButton.wasPressedThisFrame && inside && !overUi && !Ui.StreamMode)
             {
-                _dragging = true;
+                _held = Under(at);
+                _dragging = _held != null;
                 _dragFrom = at;
             }
             if (!mouse.leftButton.isPressed) _dragging = false;
-            if (_dragging)
+            if (_dragging && _held != null)
             {
                 var moved = (at - _dragFrom) / Mathf.Max(1, Screen.height);
                 _dragFrom = at;
-                config.x = Mathf.Clamp(config.x + moved.x, -1.5f, 1.5f);
-                config.y = Mathf.Clamp(config.y + moved.y, -1f, 1f);
+                _held.X = Mathf.Clamp(_held.X + moved.x, -1.5f, 1.5f);
+                _held.Y = Mathf.Clamp(_held.Y + moved.y, -1f, 1f);
             }
             float wheel = mouse.scroll.ReadValue().y;
             if (inside && !overUi && wheel != 0f)
-                config.scale = Mathf.Clamp(config.scale * (wheel > 0 ? 1.08f : 1f / 1.08f), 0.1f, 3f);
+            {
+                var target = Under(at);
+                if (target != null) target.Size = Mathf.Clamp(target.Size * (wheel > 0 ? 1.08f : 1f / 1.08f), 0.1f, 3f);
+            }
+        }
+
+        // The topmost avatar under the pointer. Alone on screen, yours can be dragged from anywhere.
+        PngAvatar Under(Vector2 screen)
+        {
+            var point = (Vector2)_cam.ScreenToWorldPoint(screen);
+            PngAvatar best = null;
+            int shown = 0;
+            foreach (var avatar in All)
+            {
+                if (avatar.Hidden || avatar._quad == null) continue;
+                shown++;
+                var half = (Vector2)avatar._quad.localScale * 0.5f;
+                var off = point - (Vector2)avatar._quad.position;
+                if (Mathf.Abs(off.x) <= Mathf.Abs(half.x) && Mathf.Abs(off.y) <= half.y &&
+                    (best == null || avatar.order >= best.order)) best = avatar;
+            }
+            return best != null ? best : shown <= 1 ? this : null;
         }
 
         void Draw(float now)
         {
-            var back = new Color(config.background[0], config.background[1], config.background[2], _cam.backgroundColor.a);
-            _cam.backgroundColor = back;
+            if (primary)
+                _cam.backgroundColor = new Color(config.background[0], config.background[1], config.background[2],
+                    _cam.backgroundColor.a);
 
             var picture = Picture();
             _material.mainTexture = picture;
             float dim = Talking ? 1f : 1f - Mathf.Clamp(config.dimWhenQuiet, 0f, 0.8f);
             _material.color = new Color(dim, dim, dim, 1f);
 
-            float height = ViewHalf * 2f * 0.8f * config.scale;
+            float height = ViewHalf * 2f * 0.8f * Size;
             float width = height * picture.width / picture.height;
             float t = (now - _hopStart) / HopSeconds;
             float hop = t >= 0f && t < 1f ? Mathf.Sin(t * Mathf.PI) * config.bounce * 0.8f : 0f;
-            _quad.localScale = new Vector3(config.mirror ? -width : width, height, 1f);
-            _quad.position = new Vector3(config.x * ViewHalf * 2f, config.y * ViewHalf * 2f + hop, 0f);
+            _quad.localScale = new Vector3(Mirrored ? -width : width, height, 1f);
+            _quad.position = new Vector3(X * ViewHalf * 2f, Y * ViewHalf * 2f + hop, 0f);
         }
 
         Texture2D Picture()
@@ -189,7 +252,7 @@ namespace Mystic
             Texture2D texture = null;
             try
             {
-                var path = Path.Combine(PngConfig.ImageFolder, file);
+                var path = Path.Combine(folder ?? PngConfig.ImageFolder, file);
                 texture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp };
                 if (!texture.LoadImage(File.ReadAllBytes(path), true)) throw new InvalidDataException("not a PNG or JPEG");
                 Error = null;

@@ -1,0 +1,19 @@
+name = "mystic-png-relay"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Websites whose /pngtuber page may sign in and use the relay.
+WEB_ORIGINS = "https://mystic-site-six.vercel.app"
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
+
+# Set these with `wrangler secret put <NAME>` before deploying (see README.md):
+#   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET
+# DEV_LOGIN=1 belongs only in .dev.vars on your own PC.
