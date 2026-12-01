@@ -31,8 +31,8 @@ You need a free Cloudflare account and a Discord application. Run these in this 
    wrangler secret put DISCORD_CLIENT_SECRET
    ```
 
-4. Put the address in `DefaultRelay` in `app/Assets/Mystic/Scripts/Png/PngOnline.cs` and rebuild, so people don't have
-   to type it. Until then, the Friends tab has a **Server** box.
+4. Put the address in `DefaultRelay` in `app/Assets/Mystic/Scripts/Png/PngOnline.cs` and rebuild. While it is empty,
+   the app has no Friends tab unless started with `-relay`.
 
 5. For people without the app, the website has the same features at `/pngtuber` (in `mystic-site`), with an OBS
    browser source at `/pngtuber-overlay`. Set `RELAY` in `mystic-site/public/pngtuber/relay.js` to the relay's address.

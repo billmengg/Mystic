@@ -45,7 +45,7 @@ namespace Mystic
     /// </summary>
     public class PngOnline : MonoBehaviour
     {
-        /// <summary>The deployed relay's address. Until there is one, the Friends tab asks for it.</summary>
+        /// <summary>The deployed relay's address. Until there is one, release builds have no Friends tab.</summary>
         public const string DefaultRelay = "";
 
         public PngConfig config;

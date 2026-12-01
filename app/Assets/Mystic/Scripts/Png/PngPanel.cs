@@ -33,7 +33,11 @@ namespace Mystic
         string _code = "";
         string _armed = "";      // a destructive button waiting for its second click
 
-        public int Tab { get => _tab; set => _tab = Mathf.Clamp(value, 0, TabNames.Length - 1); }
+        // The Friends tab (the last one) is only there when this build or command line has a friends server.
+        string[] _tabs;
+        string[] Tabs => _tabs ??= online != null ? TabNames : TabNames[..^1];
+
+        public int Tab { get => _tab; set => _tab = Mathf.Clamp(value, 0, Tabs.Length - 1); }
 
         void Start() => _saved = config.ToJson();
 
@@ -117,7 +121,7 @@ namespace Mystic
         {
             Ui.Title("Mystic PNG", lipSync.Active ? Ui.Good : Ui.Warn,
                 !lipSync.Active ? "No microphone" : avatar.Talking ? "Talking" : "Listening");
-            _tab = Ui.Tabs(TabNames, _tab);
+            _tab = Ui.Tabs(Tabs, _tab);
             _scroll = GUILayout.BeginScrollView(_scroll);
             if (_tab == 0) AvatarTab();
             else if (_tab == 1) VoiceTab();

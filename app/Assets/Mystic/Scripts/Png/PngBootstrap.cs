@@ -53,13 +53,18 @@ namespace Mystic
             panel.window = window;
             panel.configPath = path;
 
-            var online = go.AddComponent<PngOnline>();
-            online.config = config;
-            online.avatar = avatar;
-            online.suffix = suffix;
-            online.serverOverride = Argument("-relay");
-            online.testUser = Argument("-devuser");
-            panel.online = online;
+            // Friends needs a server; until one is deployed (DefaultRelay) it only exists with -relay.
+            var relay = Argument("-relay");
+            if (PngOnline.DefaultRelay.Length > 0 || !string.IsNullOrEmpty(relay))
+            {
+                var online = go.AddComponent<PngOnline>();
+                online.config = config;
+                online.avatar = avatar;
+                online.suffix = suffix;
+                online.serverOverride = relay;
+                online.testUser = Argument("-devuser");
+                panel.online = online;
+            }
 
             go.SetActive(true);
         }
