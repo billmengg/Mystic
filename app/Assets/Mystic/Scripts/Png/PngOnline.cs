@@ -46,7 +46,7 @@ namespace Mystic
     public class PngOnline : MonoBehaviour
     {
         /// <summary>The deployed relay's address. Until there is one, release builds have no Friends tab.</summary>
-        public const string DefaultRelay = "";
+        public const string DefaultRelay = "https://mystic-png-relay.mysticappvt.workers.dev";
 
         public PngConfig config;
         public PngAvatar avatar;

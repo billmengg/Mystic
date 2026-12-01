@@ -1,4 +1,4 @@
-// Mystic PNG relay: Discord sign-in, friends, PNGtuber pictures and the live "who is talking" signal.
+// Mystic PNG relay: sign-in with a Mystic account, friends, PNGtuber pictures and the live "who is talking" signal.
 // No audio ever reaches it. Everything lives in one Durable Object with SQLite storage.
 import { DurableObject } from "cloudflare:workers";
 
@@ -163,45 +163,48 @@ export class Hub extends DurableObject {
     return { target, challenge };
   }
 
+  // Who you are comes from your Mystic account: the website is asked, and answers with a short signed ticket. So only
+  // people with an account (which takes an invite) can use the relay.
   authStart(url) {
     const login = this.loginRequest(url);
     if (!login) return fail(400, "Start signing in from Mystic PNG.");
 
-    if (!this.env.DISCORD_CLIENT_ID || !this.env.DISCORD_CLIENT_SECRET) return fail(503, "Discord sign-in isn't set up yet.");
+    if (!this.env.SITE_URL || !this.env.RELAY_SECRET) return fail(503, "Mystic sign-in isn't set up yet.");
     const state = randomToken();
     this.sql.exec("INSERT INTO signins VALUES (?, ?, ?, NULL, ?)", "state:" + state, login.target, login.challenge, now() + 600);
-    const authorize = new URL("https://discord.com/oauth2/authorize");
-    authorize.search = new URLSearchParams({
-      client_id: this.env.DISCORD_CLIENT_ID, response_type: "code", scope: "identify", state,
-      redirect_uri: url.origin + "/auth/callback",
-    });
-    return Response.redirect(authorize.toString(), 302);
+    const site = new URL("/api/auth/account", this.env.SITE_URL);
+    site.searchParams.set("relay_state", state);
+    return Response.redirect(site.toString(), 302);
   }
 
   async authCallback(url) {
-    const key = "state:" + (url.searchParams.get("state") ?? "");
-    const login = this.one("SELECT * FROM signins WHERE key = ? AND expires >= ?", key, now());
+    const ticket = await this.readTicket(url.searchParams.get("ticket") ?? "");
+    const key = "state:" + (ticket?.state ?? "");
+    const login = ticket && this.one("SELECT * FROM signins WHERE key = ? AND expires >= ?", key, now());
+    if (!login) return new Response("Sign-in was cancelled or took too long. Try again from Mystic PNG.", { status: 400 });
     this.sql.exec("DELETE FROM signins WHERE key = ?", key);
-    const code = url.searchParams.get("code");
-    if (!login || !code) return new Response("Sign-in was cancelled or took too long. Try again from Mystic PNG.", { status: 400 });
-
-    const token = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST",
-      body: new URLSearchParams({
-        client_id: this.env.DISCORD_CLIENT_ID, client_secret: this.env.DISCORD_CLIENT_SECRET,
-        grant_type: "authorization_code", code, redirect_uri: url.origin + "/auth/callback",
-      }),
-    });
-    if (!token.ok) return new Response("Discord didn't accept the sign-in. Try again.", { status: 502 });
-    const { access_token } = await token.json();
-    const me = await fetch("https://discord.com/api/users/@me", { headers: { authorization: "Bearer " + access_token } });
-    if (!me.ok) return new Response("Discord didn't say who you are. Try again.", { status: 502 });
-    const user = await me.json(); // only the id and name are kept; the Discord token is dropped
-    this.saveUser("d" + user.id, cleanName(user.global_name ?? user.username, "Discord user"));
-    return this.finishLogin(login.target, login.challenge, "d" + user.id);
+    this.saveUser("m" + ticket.id, cleanName(ticket.name, "Mystic user"));
+    return this.finishLogin(login.target, login.challenge, "m" + ticket.id);
   }
 
-  /** Sign-in without Discord, for testing on your own PC. */
+  /** What the website signed (base64url JSON, a dot, its HMAC), or null if it didn't or it is too old. */
+  async readTicket(text) {
+    const [body, signature, extra] = text.split(".");
+    if (!this.env.RELAY_SECRET || !body || !BASE64URL.test(signature ?? "") || extra !== undefined) return null;
+    const encode = (s) => new TextEncoder().encode(s);
+    const decode = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    try {
+      const secret = await crypto.subtle.importKey("raw", encode(this.env.RELAY_SECRET), { name: "HMAC", hash: "SHA-256" },
+        false, ["verify"]);
+      if (!(await crypto.subtle.verify("HMAC", secret, decode(signature), encode("relay|" + body)))) return null;
+      const ticket = JSON.parse(new TextDecoder().decode(decode(body)));
+      return /^[a-z0-9]{1,39}$/.test(ticket.id) && ticket.expires >= now() ? ticket : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sign-in without the website, for testing on your own PC. */
   authDev(url) {
     if (this.env.DEV_LOGIN !== "1" || !isLocal(url.hostname)) return fail(404, "Not found.");
     const login = this.loginRequest(url);

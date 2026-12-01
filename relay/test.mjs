@@ -1,6 +1,8 @@
 // Drives a running dev relay with three test users:  npx wrangler dev  (with DEV_LOGIN=1 in .dev.vars), then
 //   node test.mjs [http://127.0.0.1:8787]
-import { createHash, randomBytes } from "node:crypto";
+// With RELAY_SECRET and SITE_URL in .dev.vars too, the sign-in through the website is checked as well.
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { deflateSync, crc32 } from "node:zlib";
 
 const base = process.argv[2] ?? "http://127.0.0.1:8787";
@@ -180,5 +182,38 @@ check("account deletes", (await b.call("DELETE", "/me")).status === 200 && (awai
 
 for (const live of [bLive, aAgain, eLive]) live.ws.close();
 await e.call("DELETE", "/me");
+
+// ---- signing in with a Mystic account: the website's ticket
+const vars = Object.fromEntries(readFileSync(new URL(".dev.vars", import.meta.url), "utf8").split(/\r?\n/)
+  .filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+if (vars.RELAY_SECRET && vars.SITE_URL) {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const begin = async () => {
+    const start = await fetch(`${base}/auth/start?port=5000&challenge=${challenge}`, { redirect: "manual" });
+    return new URL(start.headers.get("location") ?? "http://none/");
+  };
+  const ticket = (state, { secret = vars.RELAY_SECRET, expires = Math.floor(Date.now() / 1000) + 60, id = "u0123456789abcdef" } = {}) => {
+    const body = Buffer.from(JSON.stringify({ id, name: "<b>Site Sam", state, expires })).toString("base64url");
+    return `${body}.${createHmac("sha256", secret).update("relay|" + body).digest("base64url")}`;
+  };
+  const back = (t) => fetch(`${base}/auth/callback?ticket=${t}`, { redirect: "manual" });
+  const site = await begin();
+  check("sign-in asks the website", site.href.startsWith(vars.SITE_URL + "/api/auth/account?relay_state="), site.href);
+  const state = site.searchParams.get("relay_state");
+  check("a ticket signed with another secret is refused", (await back(ticket(state, { secret: "wrong" }))).status === 400);
+  check("an old ticket is refused", (await back(ticket(state, { expires: 1000 }))).status === 400);
+  check("a made-up state is refused", (await back(ticket("x".repeat(43)))).status === 400);
+  const good = ticket(state);
+  const landed = await back(good);
+  const target = new URL(landed.headers.get("location") ?? "http://none/");
+  check("a good ticket comes back to the app", landed.status === 302 && target.host === "127.0.0.1:5000", landed.status);
+  check("a ticket works once", (await back(good)).status === 400);
+  const { token } = await (await fetch(`${base}/auth/token`, { method: "POST",
+    body: JSON.stringify({ code: target.searchParams.get("code"), verifier }) })).json();
+  const mine = await (await fetch(`${base}/me`, { headers: { authorization: "Bearer " + token } })).json();
+  check("signed in as that Mystic account", mine.id === "mu0123456789abcdef" && mine.name === "bSite Sam", JSON.stringify(mine));
+  await fetch(`${base}/me`, { method: "DELETE", headers: { authorization: "Bearer " + token } });
+}
 console.log(failed ? `${failed} FAILED` : "all passed");
 process.exit(failed ? 1 : 0);

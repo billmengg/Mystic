@@ -243,7 +243,7 @@ namespace Mystic
                     if (Ui.Button("Cancel")) online.CancelSignIn();
                 }
                 else if (online.Server.Length == 0) Ui.Hint("Enter the friends server address to sign in.");
-                else if (Ui.Button("Sign in with Discord", true)) online.SignIn();
+                else if (Ui.Button("Sign in with Mystic", true)) online.SignIn();
                 if (online.Message.Length > 0) Ui.Hint(online.Message);
                 return;
             }
@@ -322,7 +322,7 @@ namespace Mystic
             Ui.Section("Account");
             if (Ui.Button("Sign out")) online.SignOut();
             Ui.Gap();
-            if (Sure("delete", "Delete my account")) online.DeleteAccount();
+            if (Sure("delete", "Delete my PNGtuber data")) online.DeleteAccount();
         }
 
         void StreamTab()

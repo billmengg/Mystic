@@ -5,6 +5,8 @@ compatibility_date = "2025-06-01"
 [vars]
 # Websites whose /pngtuber page may sign in and use the relay.
 WEB_ORIGINS = "https://mystic-site-six.vercel.app"
+# The website that says who is signing in (its Mystic accounts).
+SITE_URL = "https://mystic-site-six.vercel.app"
 
 [[durable_objects.bindings]]
 name = "HUB"
@@ -14,6 +16,5 @@ class_name = "Hub"
 tag = "v1"
 new_sqlite_classes = ["Hub"]
 
-# Set these with `wrangler secret put <NAME>` before deploying (see README.md):
-#   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET
+# Set this with `wrangler secret put RELAY_SECRET` before deploying (see README.md). The website needs the same value.
 # DEV_LOGIN=1 belongs only in .dev.vars on your own PC.
